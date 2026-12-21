@@ -23,20 +23,34 @@ export global TooltipState {
     in-out property <length> anchor-width;
     in-out property <length> anchor-height;
     in-out property <bool> prefer-side;
+    /// 跟随鼠标指针显示（用 cursor-x / cursor-y 作为指针在窗口里的位置），用于拼图等大块目标
+    in-out property <bool> follow-cursor;
+    in-out property <length> cursor-x;
+    in-out property <length> cursor-y;
 
     public function hide() {
         shown = false;
+        follow-cursor = false;
     }
 }
 
 /// 放在目标元素里面（铺满父元素，不参与布局）。`active` 为 true 持续 300ms 后显示。
-export component Tooltip {
-    width: 100%;
-    height: 100%;
-
+/// `follow` 为 true 时提示跟随 `pointer-x` / `pointer-y`（窗口坐标）处的鼠标指针。
+///
+/// 必须显式继承 Rectangle 并铺满父元素：没有根元素的组件在 Slint 里会得到一个 0×0 的隐式根，
+/// 定位在父元素中心，`absolute-position` / `width` / `height` 就不是目标元素的矩形了。
+export component Tooltip inherits Rectangle {
     in property <string> text;
     in property <bool> active;
     in property <bool> prefer-side;
+    in property <bool> follow: false;
+    in property <length> pointer-x: 0px;
+    in property <length> pointer-y: 0px;
+
+    x: 0;
+    y: 0;
+    width: 100%;
+    height: 100%;
 
     property <bool> want: root.active && root.text != "";
     property <bool> mine;
@@ -54,7 +68,14 @@ export component Tooltip {
         if (!self.want && self.mine) {
             self.mine = false;
             TooltipState.shown = false;
+            TooltipState.follow-cursor = false;
         }
+    }
+    changed pointer-x => {
+        if (root.mine && root.follow) { TooltipState.cursor-x = root.pointer-x; }
+    }
+    changed pointer-y => {
+        if (root.mine && root.follow) { TooltipState.cursor-y = root.pointer-y; }
     }
 
     delay := Timer {
@@ -67,6 +88,9 @@ export component Tooltip {
             TooltipState.anchor-width = root.width;
             TooltipState.anchor-height = root.height;
             TooltipState.prefer-side = root.prefer-side;
+            TooltipState.follow-cursor = root.follow;
+            TooltipState.cursor-x = root.pointer-x;
+            TooltipState.cursor-y = root.pointer-y;
             TooltipState.shown = true;
             root.mine = true;
         }
@@ -74,14 +98,18 @@ export component Tooltip {
 }
 
 /// 放在 AppWindow 的最后（最上层）。只绘制，不接收鼠标。
-export component TooltipLayer {
-    // 锚点使用窗口坐标，浮层也必须覆盖整个窗口。
-    width: 100%;
-    height: 100%;
-
+///
+/// 显式铺满整个窗口：没有根元素的组件在 Slint 里是 0×0 且被放在窗口正中，
+/// 那样所有提示都会挤在窗口中心，也无法用 `root.width` / `root.height` 做边界限制。
+export component TooltipLayer inherits Rectangle {
     property <length> gap: 6px;
     property <length> margin: 8px;
     property <length> max-text-width: 280px;
+
+    x: 0;
+    y: 0;
+    width: 100%;
+    height: 100%;
 
     tip := Rectangle {
         property <length> right-x: TooltipState.anchor-x + TooltipState.anchor-width + root.gap;
@@ -94,10 +122,16 @@ export component TooltipLayer {
         property <length> target-y: self.beside ? TooltipState.anchor-y + (TooltipState.anchor-height - self.height) / 2
             : self.below + self.height + root.margin <= root.height ? self.below
             : TooltipState.anchor-y - root.gap - self.height;
+        property <length> max-x: max(root.margin, root.width - self.width - root.margin);
+        property <length> max-y: max(root.margin, root.height - self.height - root.margin);
         width: min(probe.preferred-width, root.max-text-width) + 2 * Theme.space-8;
         height: body.preferred-height;
-        x: clamp(self.target-x, root.margin, root.width - self.width - root.margin);
-        y: clamp(self.target-y, root.margin, root.height - self.height - root.margin);
+        x: TooltipState.follow-cursor
+            ? clamp(TooltipState.cursor-x + 14px, root.margin, self.max-x)
+            : max(root.margin, min(self.max-x, self.target-x));
+        y: TooltipState.follow-cursor
+            ? clamp(TooltipState.cursor-y + 18px, root.margin, self.max-y)
+            : max(root.margin, min(self.max-y, self.target-y));
 
         background: Theme.text;
         border-radius: Theme.radius-sm;

@@ -111,8 +111,11 @@ impl Daemon {
 
     fn set_app_path(&mut self, path: &str, now: i64) -> bool {
         let name = file_name(path);
-        // 锁屏界面不算使用某个应用
-        if self.config.record.is_excluded(name) || name.eq_ignore_ascii_case("LockApp.exe") {
+        // 锁屏界面不算使用某个应用；排除文件夹里的程序同样不记录
+        if self.config.record.is_excluded(name)
+            || self.config.record.is_excluded_path(path)
+            || name.eq_ignore_ascii_case("LockApp.exe")
+        {
             self.rec.set_foreground(None, now);
             return false;
         }
@@ -242,6 +245,7 @@ impl Daemon {
             }
         };
         let filter_changed = !self.config.record.same_app_filter(&next.record);
+        let paths_changed = self.config.record.excluded_paths != next.record.excluded_paths;
         self.config = next;
         let fixed = self.config.record.time_zone().fixed;
         if fixed != self.tz.fixed {
@@ -251,8 +255,12 @@ impl Daemon {
         }
         if filter_changed {
             self.sync_app_filter();
-            self.apps
-                .retain(|path, _| !self.config.record.is_excluded(file_name(path)));
+        }
+        if filter_changed || paths_changed {
+            self.apps.retain(|path, _| {
+                let rec = &self.config.record;
+                !rec.is_excluded(file_name(path)) && !rec.is_excluded_path(path)
+            });
             self.rec.set_foreground(None, now_unix());
             self.input.reset();
         }
@@ -355,6 +363,26 @@ impl Daemon {
                 self.data_reset();
                 (Response::Ok, false)
             }
+            Request::DeleteAppData { app_id } => match self.db.delete_app_data(app_id) {
+                Ok(()) => {
+                    // 库里的旧记录已删掉；内存里还没落盘的该应用数据、进行中的区间和计数桶也一并丢掉，
+                    // 避免下次落盘时旧记录又写回去。再重新解析一次前台：如果被删的应用仍在最前面，
+                    // 从此刻起重新开始计时，删除之后的时长照常记录。
+                    self.rec.remap_app(app_id, None);
+                    self.sync_foreground();
+                    echo_core::log_info!("已删除应用 {app_id} 的全部使用记录");
+                    (Response::Ok, false)
+                }
+                Err(e) => {
+                    echo_core::log_error!("删除应用 {app_id} 的记录失败：{e}");
+                    (
+                        Response::Error {
+                            message: e.to_string(),
+                        },
+                        false,
+                    )
+                }
+            },
             Request::Status => (
                 Response::Status(DaemonStatus {
                     version: env!("CARGO_PKG_VERSION").into(),

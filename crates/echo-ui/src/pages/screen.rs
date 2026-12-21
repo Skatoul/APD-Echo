@@ -9,6 +9,7 @@ mod charts;
 mod data;
 mod detail;
 mod period;
+mod treemap;
 mod view;
 
 /// 应用图标 PNG 解码器与主页共用同一份实现。
@@ -25,12 +26,14 @@ use std::rc::Rc;
 use std::sync::mpsc;
 
 use echo_core::daytime;
+use echo_core::ipc::{Request, Response};
 use echo_core::model::AppId;
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 use time::Date;
 
 use self::period::{Mode, Period};
 use crate::app::AppCtx;
+use crate::ipc_client::{DEFAULT_TIMEOUT, request};
 use crate::{AppWindow, Page, Router, ScreenAppRow, ScreenData, ScreenDetail};
 
 mod convert;
@@ -53,6 +56,8 @@ struct ScreenState {
     view: RefCell<view::ScreenView>,
     apps: Rc<VecModel<ScreenAppRow>>,
     icons: RefCell<HashMap<AppId, Image>>,
+    /// 时长拼图区域的像素大小（由界面布局回报）
+    treemap_size: Cell<(f32, f32)>,
 }
 
 thread_local! {
@@ -75,6 +80,7 @@ pub fn setup(ui: &AppWindow, ctx: &Rc<AppCtx>) {
         view: RefCell::default(),
         apps: Rc::default(),
         icons: RefCell::new(HashMap::new()),
+        treemap_size: Cell::new((0.0, 0.0)),
     });
     STATE.with(|s| *s.borrow_mut() = Some(state.clone()));
     state.sync_header();
@@ -117,6 +123,9 @@ pub fn setup(ui: &AppWindow, ctx: &Rc<AppCtx>) {
     });
     on!(on_open_app, |s, id| s.open_app(AppId::from(id)));
     on!(on_close_app, |s| s.close_app());
+    on!(on_delete_app, |s, id| s.delete_app(AppId::from(id)));
+    on!(on_exclude_app, |s, id| s.exclude_app(AppId::from(id)));
+    on!(on_treemap_resized, |s, w, h| s.resize_treemap(w, h));
     on!(on_toggle_all, |s| {
         s.show_all.set(!s.show_all.get());
         s.sync_rows();
@@ -307,6 +316,7 @@ impl ScreenState {
         self.busy.set(false);
         convert::apply_view(&d, &out.view, &self.view.borrow());
         self.view.replace(out.view);
+        self.sync_treemap();
         self.sync_rows();
         if let Some(det) = &out.detail
             && self.detail.get() == Some(det.app_id)
@@ -316,6 +326,102 @@ impl ScreenState {
         }
         d.set_loading(false);
     }
+
+    /// 拼图区域尺寸变了：按新大小重新给每块排版。
+    fn resize_treemap(&self, w: f32, h: f32) {
+        let old = self.treemap_size.replace((w, h));
+        if old != (w, h) {
+            self.sync_treemap();
+        }
+    }
+
+    fn sync_treemap(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let view = self.view.borrow();
+        let (w, h) = self.treemap_size.get();
+        let rects = treemap::layout(&view.treemap, w, h);
+        let icons = self.icons.borrow();
+        let blocks = convert::treemap(&view.treemap, &rects, &icons);
+        ui.global::<ScreenData>()
+            .set_treemap(ModelRc::new(VecModel::from(blocks)));
+    }
+
+    /// 删除某个应用的全部历史记录：交给后台线程走 daemon（同时清掉内存里未落盘的部分），
+    /// daemon 没运行时直接写库。删完重新查询，列表和图表一起更新。
+    fn delete_app(&self, id: AppId) {
+        let pipe = self.ctx.pipe.name().to_string();
+        std::thread::spawn(move || {
+            let err = delete_app_records(&pipe, id).err();
+            if let Some(e) = &err {
+                echo_core::log_error!("删除应用 {id} 的记录失败：{e}");
+            }
+            let _ = slint::invoke_from_event_loop(move || {
+                if err.is_some() {
+                    return;
+                }
+                STATE.with(|s| {
+                    if let Some(state) = s.borrow().as_ref() {
+                        state.on_app_deleted(id);
+                    }
+                });
+            });
+        });
+    }
+
+    fn on_app_deleted(&self, id: AppId) {
+        if self.detail.get() == Some(id) {
+            self.close_app();
+        }
+        self.refresh();
+    }
+
+    /// 排除某个应用：写进配置（大小写不敏感、不重复），同步数据库的 `excluded` 标记，
+    /// 让 daemon 重新读配置。历史记录保留，之后的统计和增量都不再包含它。
+    /// 白名单模式下则是把它从白名单里拿掉。
+    fn exclude_app(&self, id: AppId) {
+        let exe = self
+            .ctx
+            .with_db(|db| db.apps().ok())
+            .flatten()
+            .and_then(|apps| apps.into_iter().find(|a| a.id == id))
+            .map(|a| a.exe_name);
+        let Some(exe) = exe else {
+            echo_core::log_warn!("排除应用失败：找不到应用 {id}");
+            return;
+        };
+        if !self.ctx.config().record.is_excluded(&exe) {
+            self.ctx.update_record(|r| {
+                if r.allowlist_enabled {
+                    r.allowed_apps
+                        .retain(|e| !e.trim().eq_ignore_ascii_case(exe.trim()));
+                } else {
+                    r.excluded_apps.push(exe);
+                }
+            });
+        }
+        super::settings::sync_excluded_db(&self.ctx);
+        self.refresh();
+    }
+}
+
+/// 先让 daemon 删除并清内存；管道不通（daemon 没运行）时直接打开数据库删。
+fn delete_app_records(pipe: &str, id: AppId) -> Result<(), String> {
+    match request(
+        pipe,
+        &Request::DeleteAppData { app_id: id },
+        DEFAULT_TIMEOUT * 10,
+    ) {
+        Ok(Response::Ok) => return Ok(()),
+        Ok(Response::Error { message }) => return Err(message),
+        _ => {}
+    }
+    let path = echo_core::paths::db_path().map_err(|e| e.to_string())?;
+    if !path.exists() {
+        return Ok(());
+    }
+    echo_core::Db::open(&path)
+        .and_then(|mut db| db.delete_app_data(id))
+        .map_err(|e| e.to_string())
 }
 
 fn spawn_worker() -> mpsc::Sender<data::Job> {

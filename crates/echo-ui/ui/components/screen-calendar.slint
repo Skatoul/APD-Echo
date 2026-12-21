@@ -167,11 +167,13 @@ export global ScreenTableCols {
     out property <length> trend: 88px;
 }
 
-/// 应用表格的一行：行高 48，悬停 surface-hover，点击进入详情。
+/// 应用表格的一行：行高 48，悬停 surface-hover，点击进入详情，右键弹出菜单。
 export component ScreenAppTableRow inherits Rectangle {
     in property <ScreenAppRow> app;
     in property <float> grow: 1;
     callback clicked();
+    /// 右键按下：参数是指针在窗口里的位置
+    callback context-menu(x: length, y: length);
 
     in property <bool> in-view;
     height: ScreenTableCols.row-height + 1px;
@@ -183,6 +185,12 @@ export component ScreenAppTableRow inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                root.context-menu(root.absolute-position.x + self.mouse-x,
+                    root.absolute-position.y + self.mouse-y);
+            }
+        }
     }
 
     Rectangle {

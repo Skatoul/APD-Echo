@@ -526,5 +526,205 @@ mod tests {
             "应打开滚动后可见的应用，实际为 {}",
             opened.get()
         );
+
+        // 时长拼图：区域建出来后把实际宽高回报给 Rust，用来按尺寸重新排版
+        let resized = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let got_size = resized.clone();
+        screen.on_treemap_resized(move |w, h| got_size.borrow_mut().push((w, h)));
+        screen.set_treemap(ModelRc::new(VecModel::from(vec![
+            crate::ScreenTreemapBlock {
+                app_id: 1,
+                name: "Test".into(),
+                duration: "1 小时".into(),
+                percent: "100%".into(),
+                x: 0.0,
+                y: 0.0,
+                width: 200.0,
+                height: 120.0,
+                other: false,
+                has_icon: false,
+                icon: Default::default(),
+            },
+        ])));
+        advance(1);
+        advance(50);
+        ui.window().take_snapshot().unwrap();
+        advance(50);
+        assert!(
+            resized
+                .borrow()
+                .iter()
+                .any(|(w, h)| *w > 100.0 && *h > 100.0),
+            "拼图区域应回报宽高，实际为 {:?}",
+            resized.borrow()
+        );
+        // 拼图把应用表往下挤，重新滚到底部再测右键菜单
+        window.dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(480., 310.),
+            delta_x: 0.,
+            delta_y: -10000.,
+        });
+        advance(600);
+
+        // 应用列表右键菜单：查看详情 / 排除此应用 / 删除此应用记录
+        let deleted = Rc::new(std::cell::Cell::new(0));
+        let on_del = deleted.clone();
+        screen.on_delete_app(move |id| on_del.set(id));
+        let excluded = Rc::new(std::cell::Cell::new(0));
+        let on_exc = excluded.clone();
+        screen.on_exclude_app(move |id| on_exc.set(id));
+        ui.window().take_snapshot().unwrap();
+        let row_y = find_color(120).expect("快速滚动后应用行仍应显示") + 5.;
+        let right = PointerEventButton::Right;
+        let right_click = |x: f32, y: f32| {
+            let position = LogicalPosition::new(x, y);
+            window.dispatch_event(WindowEvent::PointerMoved { position });
+            window.dispatch_event(WindowEvent::PointerPressed {
+                position,
+                button: right,
+            });
+            window.dispatch_event(WindowEvent::PointerReleased {
+                position,
+                button: right,
+            });
+            advance(1);
+            advance(300);
+            ui.window().take_snapshot().unwrap();
+        };
+        // 页面内容区从 (65, 40) 开始（64 侧边栏 + 1 分隔线，40 标题栏）
+        let local_x: f32 = 120. - 65.;
+        let menu_x: f32 = 65. + local_x.clamp(8., 895. - 196. - 8.);
+        let menu_y = 40. + (row_y - 40.).clamp(8., 600. - 119. - 8.);
+        let item_x = menu_x + 4. + 60.;
+        let item_y = |index: i32| {
+            let lead: f32 = match index {
+                0 => 0.,
+                1 => 34.,
+                _ => 34. + 34. + 9.,
+            };
+            menu_y + 4. + lead + 17.
+        };
+        let left_click = |x: f32, y: f32| {
+            let position = LogicalPosition::new(x, y);
+            let button = PointerEventButton::Left;
+            window.dispatch_event(WindowEvent::PointerMoved { position });
+            window.dispatch_event(WindowEvent::PointerPressed { position, button });
+            window.dispatch_event(WindowEvent::PointerReleased { position, button });
+            advance(1);
+            advance(300);
+        };
+
+        // 第一项：查看详情，等同左键点击
+        opened.set(0);
+        right_click(120., row_y);
+        left_click(item_x, item_y(0));
+        assert!(opened.get() > 0, "右键菜单的查看详情应打开应用");
+        // 第二项：排除此应用
+        right_click(120., row_y);
+        left_click(item_x, item_y(1));
+        assert!(excluded.get() > 0, "右键菜单的排除此应用应通知 Rust");
+        // 第三项：删除此应用记录
+        right_click(120., row_y);
+        left_click(item_x, item_y(2));
+        assert!(deleted.get() > 0, "右键菜单的删除此应用记录应通知 Rust");
+
+        // 拼图悬停：提示显示名称、时长、占比，并跟随鼠标指针
+        screen.set_apps(ModelRc::default());
+        advance(300);
+        let mut block_y = None;
+        for _ in 0..14 {
+            window.dispatch_event(WindowEvent::PointerScrolled {
+                position: LogicalPosition::new(480., 310.),
+                delta_x: 0.,
+                delta_y: 120.,
+            });
+            advance(60);
+            ui.window().take_snapshot().unwrap();
+            block_y = find_color(120);
+            if block_y.is_some() {
+                break;
+            }
+        }
+        let block_y = block_y.expect("滚回上方后应看到拼图色块");
+        // 深色模式下提示框是浅色（#EDEBE7），按像素找它实际画在哪里
+        ui.global::<crate::Theme>().set_dark(true);
+        advance(1);
+        let tooltip_box = || {
+            ui.window().take_snapshot().unwrap();
+            advance(200);
+            let shot = ui.window().take_snapshot().unwrap();
+            let w = shot.width() as usize;
+            let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0usize, 0usize);
+            for (y, row) in shot.as_slice().chunks_exact(w).enumerate() {
+                // 提示框上下内边距处是一整条纯色，用来定位它的外框
+                let mut run_start = None;
+                for x in 0..=w {
+                    let hit = x < w && {
+                        let p = &row[x];
+                        (i32::from(p.r) - 237).abs() <= 4
+                            && (i32::from(p.g) - 235).abs() <= 4
+                            && (i32::from(p.b) - 231).abs() <= 4
+                    };
+                    match (run_start, hit) {
+                        (None, true) => run_start = Some(x),
+                        (Some(s), false) => {
+                            if x - s >= 40 {
+                                x0 = x0.min(s);
+                                x1 = x1.max(x - 1);
+                                y0 = y0.min(y);
+                                y1 = y1.max(y);
+                            }
+                            run_start = None;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            (x0 as f32, y0 as f32, x1 as f32, y1 as f32)
+        };
+        let (px, py) = (150., block_y + 20.);
+        window.dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(px, py),
+        });
+        advance(1);
+        advance(400);
+        assert!(tip.get_shown(), "悬停拼图块应显示提示");
+        assert!(
+            tip.get_text().contains("Test"),
+            "提示应包含名称：{:?}",
+            tip.get_text()
+        );
+        assert!(
+            tip.get_text().contains("1 小时"),
+            "提示应包含时长：{:?}",
+            tip.get_text()
+        );
+        assert!(
+            tip.get_text().contains("100%"),
+            "提示应包含占比：{:?}",
+            tip.get_text()
+        );
+        assert!(tip.get_follow_cursor(), "拼图提示应跟随鼠标");
+        let first = tooltip_box();
+        assert!(
+            (first.0 - (px + 14.)).abs() <= 3.0 && (first.1 - (py + 18.)).abs() <= 3.0,
+            "提示框应出现在指针旁边（指针 {px},{py}），实际为 {first:?}"
+        );
+        let (mx, my) = (px + 40., py + 25.);
+        window.dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(mx, my),
+        });
+        advance(1);
+        assert!(
+            (tip.get_cursor_x() - mx).abs() < 1.0 && (tip.get_cursor_y() - my).abs() < 1.0,
+            "提示位置应跟随指针：({}, {})",
+            tip.get_cursor_x(),
+            tip.get_cursor_y()
+        );
+        let second = tooltip_box();
+        assert!(
+            (second.0 - first.0 - 40.0).abs() <= 2.0 && (second.1 - first.1 - 25.0).abs() <= 2.0,
+            "提示框应跟着指针移动 (40, 25)：{first:?} → {second:?}"
+        );
     }
 }

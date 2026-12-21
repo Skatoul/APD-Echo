@@ -1,12 +1,13 @@
 // 屏幕使用页（DESIGN.md 11.2）。数据和回调在 `ScreenData`（screen-data.slint），Rust 侧在
 // src/pages/screen.rs 的 `setup()` 里接线。部件在 screen-parts.slint / screen-detail.slint，
-// 图表组件在 components/screen-charts.slint / screen-calendar.slint。
+// 图表组件在 components/screen-charts.slint / screen-calendar.slint / screen-treemap.slint。
 
 import { Theme } from "../theme.slint";
-import { ScrollView, PageHeader, EmptyState } from "../components.slint";
+import { ScrollView, PageHeader, EmptyState, Icons, Divider } from "../components.slint";
 import { ScreenData } from "screen-data.slint";
 import {
-    ScreenHeaderControls, ScreenSummary, ScreenMainChart, ScreenAppTable, ScreenReports
+    ScreenHeaderControls, ScreenSummary, ScreenMainChart, ScreenTreemapCard, ScreenAppTable,
+    ScreenReports, ScreenMenuItem
 } from "screen-parts.slint";
 import { ScreenAppDetail } from "screen-detail.slint";
 
@@ -30,6 +31,31 @@ export component ScreenPage {
 
     property <bool> show-list: !ScreenData.detail-open && !ScreenData.loading;
 
+    // ---------------------------------------------------------------- 应用行右键菜单
+    property <length> menu-width: 196px;
+    property <length> menu-sep-height: 9px;
+    property <length> menu-height: 2 * Theme.space-4 + 3 * Theme.control-height + root.menu-sep-height;
+    /// 给浮层阴影留出的透明边距
+    property <length> menu-shadow-room: 14px;
+    property <length> menu-margin: 8px;
+    property <int> menu-app-id: 0;
+    /// 菜单内容左上角在页面里的位置（已限制在页面范围内）
+    property <length> menu-x: 0px;
+    property <length> menu-y: 0px;
+
+    public function open-menu(app-id: int, wx: length, wy: length) {
+        root.menu-app-id = app-id;
+        root.menu-x = max(root.menu-margin, min(root.width - root.menu-width - root.menu-margin,
+            wx - root.absolute-position.x));
+        root.menu-y = max(root.menu-margin, min(root.height - root.menu-height - root.menu-margin,
+            wy - root.absolute-position.y));
+        menu.show();
+    }
+
+    changed active => {
+        if (!root.active) { menu.close(); }
+    }
+
     scroll := ScrollView {
         PageHeader {
             title: "屏幕使用";
@@ -46,10 +72,14 @@ export component ScreenPage {
         if root.show-list && ScreenData.has-data: ScreenMainChart {
             grow: root.grow;
         }
+        if root.show-list && ScreenData.has-data && ScreenData.treemap.length > 0: ScreenTreemapCard {
+            grow: root.grow;
+        }
         if root.show-list && ScreenData.has-data: ScreenAppTable {
             viewport-top: -scroll.scroll-y - self.y;
             viewport-height: scroll.visible-height;
             grow: root.grow;
+            row-menu(app, x, y) => { root.open-menu(app.app-id, x, y); }
         }
         if root.show-list && !ScreenData.has-data: EmptyState {
             title: "这段时间还没有屏幕时间";
@@ -59,6 +89,74 @@ export component ScreenPage {
             animate: root.active;
         }
         if root.show-list: ScreenReports { }
+    }
+
+    menu := PopupWindow {
+        x: root.menu-x - root.menu-shadow-room;
+        y: root.menu-y - root.menu-shadow-room;
+        width: root.menu-width + 2 * root.menu-shadow-room;
+        height: root.menu-height + 2 * root.menu-shadow-room;
+        close-policy: close-on-click-outside;
+
+        // 双层阴影：外层 shadow-pop，内层 shadow-pop-2
+        Rectangle {
+            x: root.menu-shadow-room;
+            y: root.menu-shadow-room;
+            width: parent.width - 2 * root.menu-shadow-room;
+            height: parent.height - 2 * root.menu-shadow-room;
+            border-radius: Theme.radius-md;
+            background: Theme.surface;
+            drop-shadow-offset-x: Theme.shadow-pop.x;
+            drop-shadow-offset-y: Theme.shadow-pop.y;
+            drop-shadow-blur: Theme.shadow-pop.blur;
+            drop-shadow-color: Theme.shadow-pop.color;
+
+            Rectangle {
+                border-radius: Theme.radius-md;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.surface;
+                drop-shadow-offset-x: Theme.shadow-pop-2.x;
+                drop-shadow-offset-y: Theme.shadow-pop-2.y;
+                drop-shadow-blur: Theme.shadow-pop-2.blur;
+                drop-shadow-color: Theme.shadow-pop-2.color;
+            }
+
+            VerticalLayout {
+                padding: Theme.space-4;
+                spacing: 0;
+
+                ScreenMenuItem {
+                    icon: Icons.eye;
+                    text: "查看详情";
+                    clicked => {
+                        menu.close();
+                        ScreenData.open-app(root.menu-app-id);
+                    }
+                }
+                ScreenMenuItem {
+                    icon: Icons.eye-off;
+                    text: "排除此应用";
+                    clicked => {
+                        menu.close();
+                        ScreenData.exclude-app(root.menu-app-id);
+                    }
+                }
+                Rectangle {
+                    height: root.menu-sep-height;
+                    Divider { y: (parent.height - self.height) / 2; }
+                }
+                ScreenMenuItem {
+                    icon: Icons.trash-2;
+                    text: "删除此应用记录";
+                    destructive: true;
+                    clicked => {
+                        menu.close();
+                        ScreenData.delete-app(root.menu-app-id);
+                    }
+                }
+            }
+        }
     }
 
     // 打开 / 关闭应用详情时回到顶部

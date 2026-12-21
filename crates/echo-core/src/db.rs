@@ -353,6 +353,16 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// 删除某个应用的全部使用记录：前台区间和按分钟统计的键鼠计数，一个事务完成。
+    /// `app` 表里的登记信息保留（名称、图标、排除标记），以后再次使用这个应用仍按同一个 id 统计。
+    pub fn delete_app_data(&mut self, app_id: AppId) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM focus_span WHERE app_id = ?1", [app_id])?;
+        tx.execute("DELETE FROM input_minute WHERE app_id = ?1", [app_id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn app_icon(&self, id: AppId) -> Result<Option<Vec<u8>>> {
         Ok(self
             .conn
@@ -805,6 +815,60 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM sys_event", [], |r| r.get(0))
             .unwrap();
         assert_eq!(n, 2);
+    }
+
+    #[test]
+    fn delete_app_data_only_removes_that_app() {
+        let mut db = Db::open_in_memory().unwrap();
+        let a = app(&db, "a.exe");
+        let b = app(&db, "b.exe");
+        let counts = InputCounts {
+            keys: 3,
+            ..Default::default()
+        };
+        db.write_batch(&FlushBatch {
+            focus: vec![
+                FocusSpan {
+                    app_id: a,
+                    start_ts: 0,
+                    end_ts: 60,
+                },
+                FocusSpan {
+                    app_id: b,
+                    start_ts: 60,
+                    end_ts: 120,
+                },
+            ],
+            input: vec![
+                InputMinute {
+                    minute_ts: 0,
+                    app_id: a,
+                    counts,
+                },
+                InputMinute {
+                    minute_ts: 60,
+                    app_id: b,
+                    counts,
+                },
+            ],
+            ..Default::default()
+        })
+        .unwrap();
+        db.delete_app_data(a).unwrap();
+        assert_eq!(focus_rows(&db), vec![(b, 60, 120)]);
+        let inputs: Vec<(i64, i64)> = db
+            .conn()
+            .prepare("SELECT minute_ts, app_id FROM input_minute ORDER BY minute_ts")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(inputs, vec![(60, b)]);
+        // 应用登记信息保留，可以继续用来统计
+        assert!(db.app(a).unwrap().is_some());
+        // 重复删除是幂等的
+        db.delete_app_data(a).unwrap();
     }
 
     #[test]

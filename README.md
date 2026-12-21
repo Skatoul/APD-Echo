@@ -6,22 +6,59 @@
 
 **你和 Windows 的每一天，都值得被记住。**
 
-[![Release](https://img.shields.io/github/v/release/Mystic-Stars/echo)](https://github.com/Mystic-Stars/echo/releases)
+[![Release](https://img.shields.io/github/v/release/Skatoul/Echo-APD)](https://github.com/Skatoul/Echo-APD/releases)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%201903%2B%20%2F%2011-0078D4)](https://github.com/Mystic-Stars/echo)
-[![CI](https://github.com/Mystic-Stars/echo/actions/workflows/ci.yml/badge.svg)](https://github.com/Mystic-Stars/echo/actions/workflows/ci.yml)
+[![Based on](https://img.shields.io/badge/based%20on-Mystic--Stars%2Fecho%20v0.2.1-lightgrey)](https://github.com/Mystic-Stars/echo)
 
-[下载安装](https://github.com/Mystic-Stars/echo/releases) · [官网](https://mystic-stars.github.io/echo) · [问题反馈](https://github.com/Mystic-Stars/echo/issues)
+[官方仓库](https://github.com/Mystic-Stars/echo) · [官方下载](https://github.com/Mystic-Stars/echo/releases) · [本仓库](https://github.com/Skatoul/Echo-APD)
 
 </div>
 
+> [!IMPORTANT]
+> **本仓库是个人维护的修改版（Fork）**，基于 [Mystic-Stars/echo](https://github.com/Mystic-Stars/echo) **v0.2.1** 修改，按 [GPL-3.0](LICENSE) 许可发布。
+> 与原作者及官方项目无关，不代表官方立场；官方版本、文档和支持请前往[官方仓库](https://github.com/Mystic-Stars/echo)。
+> 本修改版的改动说明与修改日期见下方[本修改版新增内容](#本修改版新增内容)。
+
 ## 安装
 
-1. 前往 [Releases](https://github.com/Mystic-Stars/echo/releases) 下载最新的 `Echo-Setup-<版本>.exe`（可用 `SHA256SUMS.txt` 校验）
+1. **本修改版**：前往 [本仓库 Releases](https://github.com/Skatoul/Echo-APD/releases) 获取构建产物（或自行按 [CLAUDE.md](CLAUDE.md) 编译）；对应源码即本仓库
 2. 双击运行，按向导完成安装——按用户安装，不需要管理员权限
 3. 安装完成后 Echo 自动在后台运行（托盘图标），从开始菜单打开界面
 
 要求 Windows 10 1903+ / Windows 11。升级直接覆盖安装，数据保留；卸载时可选择是否删除记录。
+
+## 本修改版新增内容
+
+在官方 v0.2.1 基础上的改动（2026 年 12 月）：
+- **替换贴图为Q版机器人**：将原本的软件内的波波贴图替换为小小博斯科(APD)。
+- **时长拼图**：屏幕使用页主图与「应用」列表之间新增矩形树图。前 12 个应用各占一块，面积与使用时长成正比，颜色与列表一致，过小的应用并入「其他」；点击色块进入应用详情（「其他」不可点），悬停显示名称、时长、占比并跟随鼠标指针。
+- **拼图下方随机文案**：按日 / 周 / 月各自成体系、按时长分 4 档（用得多 / 一般 / 少 / 很少），每档 8 句，同一期间、同一头名应用保持稳定，切换日期、周/月或头名时换一句（当前为 Minecraft 主题）。
+- **应用列表右键菜单**：右键任意应用行可「查看详情」「排除此应用」（白名单模式下为从白名单移除）、「删除此应用记录」（删除该应用全部使用记录与输入统计，立即从列表和图表消失）。
+- **设置页「排除路径」**：可选择文件夹加入排除；落在这些文件夹及其子目录中的程序一律不统计使用时间与输入。排除只影响之后的统计，历史记录保留，已选路径可随时查看、删除；兼容旧配置。
+
+---
+
+## 时长拼图介绍
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/timepuzzle-night.png">
+  <img src="docs/screenshots/timepuzzle-light.png" alt="时长拼图">
+</picture>
+
+屏幕使用页的「时长拼图」：前 12 个应用各占一块，面积与使用时长成正比、颜色与列表一致，过小的应用并入「其他」；悬停色块可看名称、时长与占比，点击进入应用详情，下方还会配一句当前期间的随机文案。
+
+---
+
+## 排除功能：排除名单与排除路径
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/setting-exclude-dark.png">
+  <img src="docs/screenshots/setting-exclude-light.png" alt="设置页：排除名单与排除路径">
+</picture>
+
+「设置 → 记录」里的排除规则：「应用统计白名单」开关决定启用白名单还是排除名单；「排除名单」忽略名单内应用的使用时间和输入；「排除路径」选择文件夹后，该文件夹及其子目录中的程序都不再统计使用时间和输入。排除只影响之后的记录，历史数据保留，路径可随时增删。
+
+---
 
 ## 界面截图
 
@@ -94,12 +131,13 @@
 
 Echo 使用 Rust + [Slint](https://slint.dev) 构建。构建命令、目录结构和提交规范见 [CLAUDE.md](CLAUDE.md)，
 技术方案见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，当前进度与发布计划见 [docs/ROADMAP.md](docs/ROADMAP.md)。
-欢迎到 [Issues](https://github.com/Mystic-Stars/echo/issues) 反馈问题和建议。
+本修改版的问题与建议请到 [本仓库 Issues](https://github.com/Skatoul/Echo-APD/issues) 反馈；官方原版问题请到 [官方 Issues](https://github.com/Mystic-Stars/echo/issues)。
 
 ## 致谢与许可
 
-Echo 以 [GPL-3.0](LICENSE) 许可证开源。
+Echo 以 [GPL-3.0](LICENSE) 许可证开源；本修改版同样以 GPL-3.0 发布，源码公开在本仓库。
 
+- **修改声明（GPL-3.0）**：本仓库为基于 `Mystic-Stars/echo` v0.2.1 的修改版，修改内容与日期见[本修改版新增内容](#本修改版新增内容)；原始版权归原作者所有，修改部分同样按 GPL-3.0 授权。
 - 开发与插画在 **Astra 6.3** 与 **Opus 5.5** 协助下完成
 - 在 [LINUX DO](https://linux.do) 开源推广，欢迎各位佬友来交流、提 Issue 和 PR
 - [Slint](https://slint.dev) — 界面框架（GPL-3.0）
@@ -112,8 +150,6 @@ Echo 以 [GPL-3.0](LICENSE) 许可证开源。
 ---
 
 <div align="center">
-
-波波 (Bobo) 是 Echo 的吉祥物——一团有了生命的回声。
 
 **你和 Windows 的每一天，都值得被记住。**
 

@@ -94,6 +94,10 @@ pub enum Request {
     },
     /// UI 执行完 `export::delete_all_data` 后发送：daemon 清空内存里的 app_id 缓存和未落盘数据
     DataReset,
+    /// 删除某个应用的全部历史使用记录（前台区间和键鼠计数）：daemon 同时清掉内存里该应用的未落盘数据
+    DeleteAppData {
+        app_id: AppId,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -295,6 +299,10 @@ mod tests {
             "{\"cmd\":\"Snooze\",\"kind\":\"late_night\",\"minutes\":15}\n"
         );
         assert_eq!(Request::DataReset.to_line(), "{\"cmd\":\"DataReset\"}\n");
+        assert_eq!(
+            Request::DeleteAppData { app_id: 7 }.to_line(),
+            "{\"cmd\":\"DeleteAppData\",\"app_id\":7}\n"
+        );
     }
 
     #[test]
@@ -316,6 +324,7 @@ mod tests {
                 minutes: 10,
             },
             Request::DataReset,
+            Request::DeleteAppData { app_id: 7 },
         ] {
             assert_eq!(Request::from_line(&req.to_line()).unwrap(), req);
         }
