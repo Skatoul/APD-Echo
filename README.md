@@ -6,22 +6,54 @@
 
 **你和 Windows 的每一天，都值得被记住。**
 
-[![Release](https://img.shields.io/github/v/release/Mystic-Stars/echo)](https://github.com/Mystic-Stars/echo/releases)
+[![Release](https://img.shields.io/github/v/release/Skatoul/APD-Echo)](https://github.com/Skatoul/APD-Echo/releases)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%201903%2B%20%2F%2011-0078D4)](https://github.com/Mystic-Stars/echo)
-[![CI](https://github.com/Mystic-Stars/echo/actions/workflows/ci.yml/badge.svg)](https://github.com/Mystic-Stars/echo/actions/workflows/ci.yml)
+[![Based on](https://img.shields.io/badge/based%20on-Mystic--Stars%2Fecho%20v0.3.0-lightgrey)](https://github.com/Mystic-Stars/echo)
 
-[下载安装](https://github.com/Mystic-Stars/echo/releases) · [官网](https://mystic-stars.github.io/echo) · [问题反馈](https://github.com/Mystic-Stars/echo/issues)
+[官方仓库](https://github.com/Mystic-Stars/echo) · [官方下载](https://github.com/Mystic-Stars/echo/releases) · [本仓库](https://github.com/Skatoul/APD-Echo)
 
 </div>
 
+> [!IMPORTANT]
+> **本仓库是个人维护的修改版（Fork）**，基于 [Mystic-Stars/echo](https://github.com/Mystic-Stars/echo) **v0.3.0** 修改，按 [GPL-3.0](LICENSE) 许可发布。
+> 与原作者及官方项目无关，不代表官方立场；官方版本、文档和支持请前往[官方仓库](https://github.com/Mystic-Stars/echo)。
+> 本修改版的改动说明与修改日期见下方[本修改版新增内容](#本修改版新增内容)。
+
 ## 安装
 
-1. 前往 [Releases](https://github.com/Mystic-Stars/echo/releases) 下载最新的 `Echo-Setup-<版本>.exe`（可用 `SHA256SUMS.txt` 校验）
+1. **本修改版**：前往 [本仓库 Releases](https://github.com/Skatoul/APD-Echo/releases) 下载 `Echo-Setup-<版本>.exe`（可用 `SHA256SUMS.txt` 校验）；对应源码即本仓库
 2. 双击运行，按向导完成安装——按用户安装，不需要管理员权限
 3. 安装完成后 Echo 自动在后台运行（托盘图标），从开始菜单打开界面
 
-要求 Windows 10 1903+ / Windows 11。升级直接覆盖安装，数据保留；卸载时可选择是否删除记录。
+要求 Windows 10 1903+ / Windows 11。升级直接覆盖安装，数据保留；卸载时可选择是否删除记录。官方原版请前往[官方 Releases](https://github.com/Mystic-Stars/echo/releases)。
+
+## 本修改版新增内容
+
+在官方 v0.3.0 基础上的改动（2026 年 12 月）。这两项功能已通过 [PR #36](https://github.com/Mystic-Stars/echo/pull/36) 合并进官方源码（v0.4.1 起官方版本直接内置）：
+
+- **时长拼图**：屏幕使用页主图与「应用」列表之间新增矩形树图。前 12 个应用各占一块，面积与使用时长成正比，颜色与列表一致，过小的应用并入「其他」；点击色块进入应用详情（「其他」不可点），色块支持键盘 Tab 聚焦、回车打开。
+- **拼图下方随机文案**：按日 / 周 / 月各自成体系、按时长分 4 档（用得多 / 一般 / 少 / 很少），每档 8 句，同一期间、同一头名应用保持稳定，切换日期、周/月或头名时换一句（当前为 Minecraft 主题）。
+- **设置页「排除路径」**：可选择文件夹加入排除；落在这些文件夹及其子目录中的程序一律不统计使用时间与输入。排除只影响之后的统计，历史记录保留，已选路径可随时查看、删除；兼容旧配置。
+- 其余跟随官方 v0.3.0 的功能保持不变（白名单、统计时区、导入历史、成就与提醒等）。
+
+## 时长拼图介绍
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/timepuzzle-night.png">
+  <img src="docs/screenshots/timepuzzle-light.png" alt="时长拼图">
+</picture>
+
+屏幕使用页的「时长拼图」：前 12 个应用各占一块，面积与使用时长成正比、颜色与列表一致，过小的应用并入「其他」；点击色块进入应用详情，下方还会配一句当前期间的随机文案。
+
+## 排除功能：排除名单与排除路径
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/setting-exclude-dark.png">
+  <img src="docs/screenshots/setting-exclude-light.png" alt="设置页：排除名单与排除路径">
+</picture>
+
+「设置 → 记录」里的排除规则：「应用统计白名单」开关决定启用白名单还是排除名单；「排除名单」忽略名单内应用的使用时间和输入；「排除路径」选择文件夹后，该文件夹及其子目录中的程序都不再统计使用时间和输入。排除只影响之后的记录，历史数据保留，路径可随时增删。
 
 ## 界面截图
 
@@ -66,6 +98,7 @@
 [v0.3.0 改动与使用说明](docs/CHANGELOG-0.3.0.md) · [v0.2.2](docs/CHANGELOG-0.2.2.md)
 
 - **屏幕时间**：日 / 周 / 月趋势、应用排行、日历热力图，看视频和全屏游戏自动继续计时
+- **时长拼图与排除路径**（本修改版新增）：时长占比矩形树图与随机文案，按文件夹排除应用统计
 - **键鼠统计**：实时按键热力图、自定义快捷键白名单与完整排行、点击与滚轮次数、鼠标里程
 - **报告**：周报、月报、年度回响，可导出 PNG 分享
 - **成就与仪式**：早安 / 收工卡片、可单独关闭的成就通知、里程碑、公历与农历生日，吉祥物波波全程陪伴
@@ -78,7 +111,7 @@
 - 只计数，不记录内容：不保存输入文本和按键顺序
 - 数据只存本机：无账号、无遥测，离线可用
 - 唯一的联网是检查更新（只请求 GitHub Releases，可在设置中关闭）
-- 在「设置 → 记录」中切换排除名单和白名单。开启白名单后，只统计名单内应用的使用时间和键鼠输入。可以搜索使用过的应用，也可以直接输入文件名，例如 Code.exe。
+- 在「设置 → 记录」中切换排除名单和白名单。开启白名单后，只统计名单内应用的使用时间和键鼠输入。可以搜索使用过的应用，也可以直接输入文件名，例如 Code.exe。本修改版还支持「排除路径」，按文件夹及子目录排除。
 - 可暂停、导出、合并 Echo JSON 或清除记录。在「设置 → 隐私与数据 → 导入数据」还可以[迁移 KeyStats 和 Tai 的历史](docs/IMPORT.md)。清除记录时保留数据目录 backups 下的导入前副本，请按需手动清理。
 
 ## 常见问题
@@ -110,6 +143,8 @@ Echo 以 [GPL-3.0](LICENSE) 许可证开源。
 - [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/) — 界面字体
 
 完整第三方声明见 [installer/THIRD-PARTY-NOTICES.txt](installer/THIRD-PARTY-NOTICES.txt)。
+
+本仓库为基于官方 Echo **v0.3.0** 的修改版（修改日期：2026 年 12 月，2027 年 1 月整理发布），改动了屏幕使用页、设置页及相关持久化代码（新增时长拼图与排除路径，详见[本修改版新增内容](#本修改版新增内容)）；原始版权归原作者及贡献者所有，修改部分同样以 GPL-3.0 授权。
 
 ---
 
